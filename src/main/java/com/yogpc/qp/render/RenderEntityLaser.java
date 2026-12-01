@@ -62,45 +62,45 @@ public class RenderEntityLaser extends Render {
         EntityLaser.DRILL_HEAD);
   }
 
+  private static final RenderBlocks rb = new RenderBlocks();
+
   private static void doRender(final TextureManager tm, final double i, final double j,
       final double k, final double iSize, final double jSize, final double kSize, final int tex) {
     GL11.glPushMatrix();
     GL11.glTranslated(i, j, k);
     tm.bindTexture(TextureMap.locationBlocksTexture);
+    IIcon texture = icons[tex];
+    if (texture == null)
+      texture = Blocks.sand.getBlockTextureFromSide(0);
     final Tessellator t = Tessellator.instance;
-    final RenderBlocks rb = new RenderBlocks();
+    // One draw call for the whole box. It is built from unit cubes so that the texture repeats
+    // per block; issuing a draw call (plus a matrix push) per cube was the bulk of the cost, and
+    // a marker beam is up to 512 cubes long.
+    t.startDrawingQuads();
     for (int iBase = 0; iBase < iSize; ++iBase)
       for (int jBase = 0; jBase < jSize; ++jBase)
         for (int kBase = 0; kBase < kSize; ++kBase) {
           final double remainX = iSize - iBase;
           final double remainY = jSize - jBase;
           final double remainZ = kSize - kBase;
-          GL11.glPushMatrix();
-          GL11.glTranslatef(iBase, jBase, kBase);
-          IIcon texture = icons[tex];
-          if (texture == null)
-            texture = Blocks.sand.getBlockTextureFromSide(0);
-          t.startDrawingQuads();
           rb.setRenderBounds(0, 0, 0, remainX > 1.0 ? 1.0 : remainX, remainY > 1.0 ? 1.0 : remainY,
               remainZ > 1.0 ? 1.0 : remainZ);
           // Lighting is enabled while this runs; without explicit normals every face is shaded
           // with whatever normal the previously drawn object left behind.
           t.setNormal(0, -1, 0);
-          rb.renderFaceYNeg(Blocks.sand, 0, 0, 0, texture);
+          rb.renderFaceYNeg(Blocks.sand, iBase, jBase, kBase, texture);
           t.setNormal(0, 1, 0);
-          rb.renderFaceYPos(Blocks.sand, 0, 0, 0, texture);
+          rb.renderFaceYPos(Blocks.sand, iBase, jBase, kBase, texture);
           t.setNormal(0, 0, -1);
-          rb.renderFaceZNeg(Blocks.sand, 0, 0, 0, texture);
+          rb.renderFaceZNeg(Blocks.sand, iBase, jBase, kBase, texture);
           t.setNormal(0, 0, 1);
-          rb.renderFaceZPos(Blocks.sand, 0, 0, 0, texture);
+          rb.renderFaceZPos(Blocks.sand, iBase, jBase, kBase, texture);
           t.setNormal(-1, 0, 0);
-          rb.renderFaceXNeg(Blocks.sand, 0, 0, 0, texture);
+          rb.renderFaceXNeg(Blocks.sand, iBase, jBase, kBase, texture);
           t.setNormal(1, 0, 0);
-          rb.renderFaceXPos(Blocks.sand, 0, 0, 0, texture);
-          t.draw();
-          GL11.glPopMatrix();
-
+          rb.renderFaceXPos(Blocks.sand, iBase, jBase, kBase, texture);
         }
+    t.draw();
     GL11.glPopMatrix();
   }
 }
