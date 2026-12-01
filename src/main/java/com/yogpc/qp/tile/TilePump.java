@@ -396,7 +396,10 @@ public class TilePump extends APacketTile implements IFluidHandler, IEnchantable
       b = null;
     this.block_side_x = chunk_side_x * CHUNK_SCALE;
     this.block_side_z = chunk_side_z * CHUNK_SCALE;
-    this.blocks = new byte[Y_SIZE - this.yOffset][this.block_side_x][this.block_side_z];
+    // Planes are allocated on first use: most searches touch only a few layers, and allocating
+    // the whole column (megabytes for a large quarry) on every search was a major cost.
+    this.blocks = new byte[Y_SIZE - this.yOffset][][];
+    int top = y;
     this.ebses = new ExtendedBlockStorage[chunk_side_x][chunk_side_z][];
     int kx, kz;
     for (kx = 0; kx < chunk_side_x; kx++)
@@ -412,29 +415,36 @@ public class TilePump extends APacketTile implements IFluidHandler, IEnchantable
       ebs_c = this.ebses[xb[cg] >> 4][zb[cg] >> 4][yb[cg] >> 4];
       if (ebs_c != null) {
         b_c = ebs_c.getBlockByExtId(xb[cg] & 0xF, yb[cg] & 0xF, zb[cg] & 0xF);
-        if (this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] == 0
+        byte[][] plane = this.blocks[yb[cg] - this.yOffset];
+        if ((plane == null || plane[xb[cg]][zb[cg]] == 0)
             && isLiquid(b_c, false, null, 0, 0, 0, 0)) {
-          this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] = 0x3F;
+          if (plane == null)
+            plane =
+                this.blocks[yb[cg] - this.yOffset] =
+                    new byte[this.block_side_x][this.block_side_z];
+          plane[xb[cg]][zb[cg]] = 0x3F;
+          if (yb[cg] > top)
+            top = yb[cg];
 
           if ((b != null ? b.xMin & 0xF : 0) < xb[cg])
             S_put(xb[cg] - 1, yb[cg], zb[cg]);
           else
-            this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] = 0x7F;
+            plane[xb[cg]][zb[cg]] = 0x7F;
 
           if (xb[cg] < (b != null ? b.xMax - this.xOffset : this.block_side_x - 1))
             S_put(xb[cg] + 1, yb[cg], zb[cg]);
           else
-            this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] = 0x7F;
+            plane[xb[cg]][zb[cg]] = 0x7F;
 
           if ((b != null ? b.zMin & 0xF : 0) < zb[cg])
             S_put(xb[cg], yb[cg], zb[cg] - 1);
           else
-            this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] = 0x7F;
+            plane[xb[cg]][zb[cg]] = 0x7F;
 
           if (zb[cg] < (b != null ? b.zMax - this.zOffset : this.block_side_z - 1))
             S_put(xb[cg], yb[cg], zb[cg] + 1);
           else
-            this.blocks[yb[cg] - this.yOffset][xb[cg]][zb[cg]] = 0x7F;
+            plane[xb[cg]][zb[cg]] = 0x7F;
 
           if (yb[cg] + 1 < Y_SIZE)
             S_put(xb[cg], yb[cg] + 1, zb[cg]);
@@ -444,6 +454,9 @@ public class TilePump extends APacketTile implements IFluidHandler, IEnchantable
       if (cg == ARRAY_MAX)
         cg = 0;
     }
+    // Start draining at the highest layer that holds liquid instead of at the build limit;
+    // walking down ~200 empty layers on every search dominated the server tick.
+    this.py = top;
   }
 
   boolean S_removeLiquids(final APowerTile tbpp, final int x, final int y, final int z) {
@@ -461,43 +474,54 @@ public class TilePump extends APacketTile implements IFluidHandler, IEnchantable
                   .loadChunk(kx + (this.xOffset >> 4), kz + (this.zOffset >> 4))
                   .getBlockStorageArray();
     }
+    // count: blocks that cost energy (sources, or liquid on the border that gets walled off).
+    // found: any liquid in the slice. Flowing liquid yields nothing and costs nothing, but it must
+    // still be removed, otherwise the quarry keeps redoing the layer until the flow decays.
     int count = 0;
+    boolean found = false;
     Block bb;
     int bz, meta;
+    byte[][] plane;
     do {
-      do {
-        if (this.px == -1) {
-          int bx;
-          for (bx = 0; bx < this.block_side_x; bx++)
+      plane = this.blocks[this.py - this.yOffset];
+      if (plane != null)
+        do {
+          if (this.px == -1) {
+            int bx;
+            for (bx = 0; bx < this.block_side_x; bx++)
+              for (bz = 0; bz < this.block_side_z; bz++)
+                if ((plane[bx][bz] & 0x40) != 0) {
+                  bb =
+                      this.ebses[bx >> 4][bz >> 4][this.py >> 4].getBlockByExtId(bx & 0xF,
+                          this.py & 0xF, bz & 0xF);
+                  if (isLiquid(bb, false, null, 0, 0, 0, 0))
+                    count++;
+                }
+            found = count > 0;
+          } else
             for (bz = 0; bz < this.block_side_z; bz++)
-              if ((this.blocks[this.py - this.yOffset][bx][bz] & 0x40) != 0) {
+              if (plane[this.px][bz] != 0) {
                 bb =
-                    this.ebses[bx >> 4][bz >> 4][this.py >> 4].getBlockByExtId(bx & 0xF,
-                        this.py & 0xF, bz & 0xF);
-                if (isLiquid(bb, false, null, 0, 0, 0, 0))
+                    this.ebses[this.px >> 4][bz >> 4][this.py >> 4].getBlockByExtId(
+                        this.px & 0xF, this.py & 0xF, bz & 0xF);
+                if (!isLiquid(bb, false, null, 0, 0, 0, 0))
+                  continue;
+                found = true;
+                meta =
+                    this.ebses[this.px >> 4][bz >> 4][this.py >> 4].getExtBlockMetadata(
+                        this.px & 0xF, this.py & 0xF, bz & 0xF);
+                if (isLiquid(bb, true, this.worldObj, this.px + this.xOffset, this.py, bz
+                    + this.zOffset, meta))
                   count++;
               }
-        } else
-          for (bz = 0; bz < this.block_side_z; bz++)
-            if (this.blocks[this.py - this.yOffset][this.px][bz] != 0) {
-              bb =
-                  this.ebses[this.px >> 4][bz >> 4][this.py >> 4].getBlockByExtId(this.px & 0xF,
-                      this.py & 0xF, bz & 0xF);
-              meta =
-                  this.ebses[this.px >> 4][bz >> 4][this.py >> 4].getExtBlockMetadata(
-                      this.px & 0xF, this.py & 0xF, bz & 0xF);
-              if (isLiquid(bb, true, this.worldObj, this.px + this.xOffset, this.py, bz
-                  + this.zOffset, meta))
-                count++;
-            }
-        if (count > 0)
-          break;
-      } while (++this.px < this.block_side_x);
-      if (count > 0)
+          if (found)
+            break;
+        } while (++this.px < this.block_side_x);
+      if (found)
         break;
       this.px = -1;
     } while (--this.py >= this.cy);
-    if (count > 0
+    if (found
         && PowerManager.useEnergyP(tbpp, this.unbreaking, count, this.px == -1 ? count : 0))
       if (this.px == -1) {
         int bx;

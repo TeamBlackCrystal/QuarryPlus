@@ -92,10 +92,16 @@ public class TileLaser extends APowerTile implements IEnchantableTile {
     for (final Object lt : this.laserTargets)
       ILaserTargetHelper.receiveLaserEnergy(lt, 10 * power / this.laserTargets.size());
     pushPower(10 * power / this.laserTargets.size());
-    if (this.worldObj.getWorldTime() % 20 == 7)
+    if (this.worldObj.getWorldTime() % 20 == 7
+        && this.worldObj.getTotalWorldTime() != this.syncedTick) {
+      this.syncedTick = this.worldObj.getTotalWorldTime();
       PacketHandler.sendPacketToAround(new YogpstopPacket(this),
           this.worldObj.provider.dimensionId, this.xCoord, this.yCoord, this.zCoord);
+    }
   }
+
+  // Guards the periodic sync against being repeated within one tick by tick accelerators.
+  private long syncedTick = Long.MIN_VALUE;
 
   private boolean isValidLaser() {
     for (final Position laser : this.lasers)
@@ -168,10 +174,16 @@ public class TileLaser extends APowerTile implements IEnchantableTile {
   }
 
   protected void removeLaser() {
+    // Only notify clients when a beam was actually removed. An idle laser calls this on every
+    // update, and the sync packet carries the whole tile NBT.
+    boolean changed = false;
     if (this.lasers != null)
       for (int i = 0; i < this.lasers.length; i++)
-        this.lasers[i] = null;
-    if (!this.worldObj.isRemote)
+        if (this.lasers[i] != null) {
+          this.lasers[i] = null;
+          changed = true;
+        }
+    if (changed && !this.worldObj.isRemote)
       PacketHandler.sendPacketToAround(new YogpstopPacket(this),
           this.worldObj.provider.dimensionId, this.xCoord, this.yCoord, this.zCoord);
   }

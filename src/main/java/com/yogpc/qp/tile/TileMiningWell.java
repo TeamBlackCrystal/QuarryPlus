@@ -62,20 +62,31 @@ public class TileMiningWell extends TileBasic {
     super.updateEntity();
     if (this.worldObj.isRemote)
       return;
-    int depth = this.yCoord - 1;
+    // Rescan the whole column once per world tick; further calls within the same tick (tick
+    // accelerators) continue from where the previous call stopped.
+    final long tick = this.worldObj.getTotalWorldTime();
+    int depth = tick == this.scanTick ? this.scanDepth : this.yCoord - 1;
+    this.scanTick = tick;
     while (!S_checkTarget(depth)) {
-      if (this.working)
+      if (this.working
+          && this.worldObj.getBlock(this.xCoord, depth, this.zCoord) != QuarryPlusI.blockPlainPipe)
         this.worldObj.setBlock(this.xCoord, depth, this.zCoord, QuarryPlusI.blockPlainPipe);
       depth--;
     }
+    this.scanDepth = depth;
     if (this.working)
       S_breakBlock(this.xCoord, depth, this.zCoord);
     S_pollItems();
   }
 
+  private long scanTick = Long.MIN_VALUE;
+  private int scanDepth;
+
   private boolean S_checkTarget(final int depth) {
     if (depth < 1) {
-      G_destroy();
+      // Already stopped: do not tear down (and notify clients) again on every call.
+      if (this.working)
+        G_destroy();
       return true;
     }
     final Block b =

@@ -34,10 +34,16 @@
  * For more details, see https://docs.gradle.org/8.0.1/userguide/java_library_plugin.html#sec:java_library_configurations_graph
  */
 dependencies {
-    // All integrations are optional at runtime (see @Optional usages), so they are compile-only.
-    compileOnly("com.github.GTNewHorizons:BuildCraft:7.1.66:dev") { transitive = false }
-    compileOnly("com.github.GTNewHorizons:NotEnoughItems:2.9.23-GTNH:dev") { transitive = false }
-    compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.5.2:dev") { transitive = false }
-    compileOnly("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev") { transitive = false }
-    compileOnly(rfg.deobf("curse.maven:cofh-lib-220333:2246918"))
+    // All integrations are optional at runtime (see @Optional usages).
+    // devOnlyNonPublishable = compile against them and load them in runClient/runServer,
+    // without publishing them as dependencies of the released jar.
+    devOnlyNonPublishable("com.github.GTNewHorizons:BuildCraft:7.1.66:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.23-GTNH:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:CodeChickenCore:1.5.2:dev")
+    devOnlyNonPublishable("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev")
+    devOnlyNonPublishable(rfg.deobf("curse.maven:cofh-lib-220333:2246918"))
+
+    // Test-only tooling for the dev client: tick accelerator (Watch of Flowing Time) and profiler.
+    runtimeOnlyNonPublishable("xyz.akirin.fmpe:FMProjectE:2.4.3:dev") { transitive = false }
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:spark:1.0.1:dev")
 }
