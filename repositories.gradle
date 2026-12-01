@@ -1,5 +1,22 @@
 // Add any additional repositories for your dependencies here.
 
 repositories {
-
+    // FMProjectE dev jars are published as GitHub release assets.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = "FMProjectE GitHub Releases"
+                url = "https://github.com/sousuke0422/ProjectE/releases/download/"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                }
+                metadataSources {
+                    artifact()
+                }
+            }
+        }
+        filter {
+            includeGroup "xyz.akirin.fmpe"
+        }
+    }
 }
