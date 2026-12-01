@@ -15,8 +15,10 @@ package com.yogpc.qp;
 
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
+import cpw.mods.fml.common.event.FMLInterModComms;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import net.minecraft.nbt.NBTTagCompound;
 
 @Mod(
     modid = "QuarryPlus",
@@ -37,5 +39,31 @@ public class QuarryPlus {
   @Mod.EventHandler
   public void init(final FMLInitializationEvent event) {
     QuarryPlusI.init();
+    registerNEIHandlerInfo();
+  }
+
+  private static final String NEI_WBP_HANDLER = "com.yogpc.qp.nei.WBPRecipeHandler";
+
+  /**
+   * Tell GTNH NEI how to present the WorkbenchPlus recipe tab (icon, owning mod, size) and which
+   * block crafts these recipes. Sent over IMC so that NEI stays an optional dependency; other NEI
+   * builds simply ignore the messages.
+   */
+  private static void registerNEIHandlerInfo() {
+    final NBTTagCompound info = new NBTTagCompound();
+    info.setString("handler", NEI_WBP_HANDLER);
+    info.setString("modName", "QuarryPlus");
+    info.setString("modId", "QuarryPlus");
+    info.setBoolean("modRequired", true);
+    info.setString("itemName", "QuarryPlus:WorkbenchPlus");
+    info.setInteger("handlerWidth", 166);
+    info.setInteger("handlerHeight", 132);
+    info.setInteger("yShift", 0);
+    FMLInterModComms.sendMessage("NotEnoughItems", "registerHandlerInfo", info);
+
+    final NBTTagCompound catalyst = new NBTTagCompound();
+    catalyst.setString("handlerID", NEI_WBP_HANDLER);
+    catalyst.setString("itemName", "QuarryPlus:WorkbenchPlus");
+    FMLInterModComms.sendMessage("NotEnoughItems", "registerCatalystInfo", catalyst);
   }
 }
