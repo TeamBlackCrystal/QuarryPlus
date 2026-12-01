@@ -68,20 +68,7 @@ public class TileQuarry extends TileBasic {
             S_setNextTarget();
         break;
       case MOVEHEAD:
-        final boolean done = S_moveHead();
-        try {
-          final ByteArrayOutputStream bos = new ByteArrayOutputStream();
-          final DataOutputStream dos = new DataOutputStream(bos);
-          dos.writeDouble(this.headPosX);
-          dos.writeDouble(this.headPosY);
-          dos.writeDouble(this.headPosZ);
-          PacketHandler.sendPacketToAround(new YogpstopPacket(bos.toByteArray(), this,
-              PacketHandler.StC_HEAD_POS), this.worldObj.provider.dimensionId, this.xCoord,
-              this.yCoord, this.zCoord);
-        } catch (final IOException e) {
-          throw new RuntimeException(e);
-        }
-        if (!done)
+        if (!S_moveHead())
           break;
         this.now = BREAKBLOCK;
         //$FALL-THROUGH$
@@ -92,7 +79,37 @@ public class TileQuarry extends TileBasic {
             S_setNextTarget();
         break;
     }
+    S_sendHeadPos();
     S_pollItems();
+  }
+
+  private boolean headDirty = false;
+  private long headSentTick = Long.MIN_VALUE;
+
+  /**
+   * Sync the head position to clients at most once per world tick. updateEntity may be called many
+   * times per tick by tick accelerators; the client only renders the latest position anyway.
+   */
+  private void S_sendHeadPos() {
+    if (!this.headDirty)
+      return;
+    final long tick = this.worldObj.getTotalWorldTime();
+    if (tick == this.headSentTick)
+      return;
+    this.headDirty = false;
+    this.headSentTick = tick;
+    try {
+      final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+      final DataOutputStream dos = new DataOutputStream(bos);
+      dos.writeDouble(this.headPosX);
+      dos.writeDouble(this.headPosY);
+      dos.writeDouble(this.headPosZ);
+      PacketHandler.sendPacketToAround(new YogpstopPacket(bos.toByteArray(), this,
+          PacketHandler.StC_HEAD_POS), this.worldObj.provider.dimensionId, this.xCoord,
+          this.yCoord, this.zCoord);
+    } catch (final IOException e) {
+      throw new RuntimeException(e);
+    }
   }
 
   private boolean S_checkTarget() {
@@ -452,12 +469,15 @@ public class TileQuarry extends TileBasic {
     final double distance = Math.sqrt(Math.pow(x, 2) + Math.pow(y, 2) + Math.pow(z, 2));
     final double blocks = PowerManager.useEnergyH(this, distance, this.unbreaking);
     if (blocks * 2 >= distance) {
+      if (distance > 0)
+        this.headDirty = true;
       this.headPosX = this.targetX;
       this.headPosY = this.targetY + 1;
       this.headPosZ = this.targetZ;
       return true;
     }
     if (blocks > 0) {
+      this.headDirty = true;
       this.headPosX += x * blocks / distance;
       this.headPosY += y * blocks / distance;
       this.headPosZ += z * blocks / distance;

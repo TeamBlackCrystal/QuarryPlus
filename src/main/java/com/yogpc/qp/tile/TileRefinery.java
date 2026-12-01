@@ -117,9 +117,13 @@ public class TileRefinery extends APowerTile implements IFluidHandler, IEnchanta
       simpleAnimationIterate();
       return;
     }
-    if (this.worldObj.getWorldTime() % 20 == 7)
+    // Periodic full sync; never more than once per tick, even under tick accelerators.
+    if (this.worldObj.getWorldTime() % 20 == 7
+        && this.worldObj.getTotalWorldTime() != this.syncedTick) {
+      this.syncedTick = this.worldObj.getTotalWorldTime();
       PacketHandler.sendPacketToAround(new YogpstopPacket(this),
           this.worldObj.provider.dimensionId, this.xCoord, this.yCoord, this.zCoord);
+    }
     if (this.cached == null) {
       decreaseAnimation();
       return;
@@ -141,6 +145,8 @@ public class TileRefinery extends APowerTile implements IFluidHandler, IEnchanta
     RefineryRecipeHelper.get(this);
     return;
   }
+
+  private long syncedTick = Long.MIN_VALUE;
 
   public int getAnimationStage() {
     return this.animationStage;

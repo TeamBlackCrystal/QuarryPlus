@@ -92,19 +92,28 @@ public abstract class TileBasic extends APowerTile implements IEnchantableTile, 
   @Override
   public void C_recievePacket(final byte id, final byte[] data, final EntityPlayer ep) {}
 
+  private long pollBlockedTick = Long.MIN_VALUE;
+
   protected void S_pollItems() {
+    if (this.cacheItems.isEmpty())
+      return;
+    // Once the neighbours refused an item, they will not accept it again within the same tick.
+    // Skip the (expensive) neighbour scan for the remaining calls made by tick accelerators.
+    final long tick = this.worldObj.getTotalWorldTime();
+    if (tick == this.pollBlockedTick)
+      return;
     ItemStack is;
     while (null != (is = this.cacheItems.poll())) {
       InvUtils.injectToNearTile(this.worldObj, this.xCoord, this.yCoord, this.zCoord, is);
       if (is.stackSize > 0) {
         this.cacheItems.add(is);
+        this.pollBlockedTick = tick;
         break;
       }
     }
   }
 
   protected boolean S_breakBlock(final int x, final int y, final int z) {
-    final Collection<ItemStack> dropped = new LinkedList<ItemStack>();
     final Block b =
         this.worldObj.getChunkProvider().loadChunk(x >> 4, z >> 4).getBlock(x & 0xF, y, z & 0xF);
     if (b == null || b.isAir(this.worldObj, x, y, z))
@@ -120,12 +129,15 @@ public abstract class TileBasic extends APowerTile implements IEnchantableTile, 
       }
       return ((TilePump) te).S_removeLiquids(this, x, y, z);
     }
-    if (!PowerManager.useEnergyB(this, b.getBlockHardness(this.worldObj, x, y, z),
-        S_addDroppedItems(dropped, b, x, y, z), this.unbreaking))
+    // Decide how the block will be harvested first, and only roll the drops once the energy has
+    // actually been paid. This path runs on every call while the machine waits for energy.
+    final int meta = this.worldObj.getBlockMetadata(x, y, z);
+    final byte mode = S_getDropMode(b, x, y, z, meta);
+    if (!PowerManager.useEnergyB(this, b.getBlockHardness(this.worldObj, x, y, z), mode,
+        this.unbreaking))
       return false;
-    this.cacheItems.addAll(dropped);
-    this.worldObj.playAuxSFXAtEntity(null, 2001, x, y, z,
-        Block.getIdFromBlock(b) | this.worldObj.getBlockMetadata(x, y, z) << 12);
+    S_addDroppedItems(this.cacheItems, b, x, y, z, meta, mode);
+    this.worldObj.playAuxSFXAtEntity(null, 2001, x, y, z, Block.getIdFromBlock(b) | meta << 12);
     this.worldObj.setBlockToAir(x, y, z);
     return true;
   }
@@ -141,23 +153,31 @@ public abstract class TileBasic extends APowerTile implements IEnchantableTile, 
     return true;
   }
 
-  private byte S_addDroppedItems(final Collection<ItemStack> list, final Block b, final int x,
-      final int y, final int z) {
-    final int meta = this.worldObj.getBlockMetadata(x, y, z);
-    if (b.canSilkHarvest(this.worldObj, null, x, y, z, meta)
-        && this.silktouch
-        && this.silktouchList.contains(new BlockData(GameData.getBlockRegistry()
-            .getNameForObject(b), meta)) == this.silktouchInclude) {
-      list.add((ItemStack) ReflectionHelper.invoke(createStackedBlock, b, new Integer(meta)));
+  private static boolean S_listed(final List<BlockData> list, final Block b, final int meta) {
+    if (list.isEmpty())
+      return false;
+    return list.contains(new BlockData(GameData.getBlockRegistry().getNameForObject(b), meta));
+  }
+
+  /**
+   * @return -1 for silktouch, otherwise the fortune level to apply (0 for none). Also the value
+   *         PowerManager uses to price the break.
+   */
+  private byte S_getDropMode(final Block b, final int x, final int y, final int z, final int meta) {
+    if (this.silktouch && b.canSilkHarvest(this.worldObj, null, x, y, z, meta)
+        && S_listed(this.silktouchList, b, meta) == this.silktouchInclude)
       return -1;
-    }
-    if (this.fortuneList.contains(new BlockData(GameData.getBlockRegistry().getNameForObject(b),
-        meta)) == this.fortuneInclude) {
-      list.addAll(b.getDrops(this.worldObj, x, y, z, meta, this.fortune));
+    if (S_listed(this.fortuneList, b, meta) == this.fortuneInclude)
       return this.fortune;
-    }
-    list.addAll(b.getDrops(this.worldObj, x, y, z, meta, 0));
     return 0;
+  }
+
+  private void S_addDroppedItems(final Collection<ItemStack> list, final Block b, final int x,
+      final int y, final int z, final int meta, final byte mode) {
+    if (mode < 0)
+      list.add((ItemStack) ReflectionHelper.invoke(createStackedBlock, b, new Integer(meta)));
+    else
+      list.addAll(b.getDrops(this.worldObj, x, y, z, meta, mode));
   }
 
   public static final Method createStackedBlock = ReflectionHelper.getMethod(Block.class,
