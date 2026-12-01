@@ -1,5 +1,6 @@
 package com.yogpc.qp.render;
 
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.entity.Render;
@@ -37,7 +38,13 @@ public class RenderEntityLaser extends Render {
     // (i, j, k) is already the entity position relative to the camera. Translating to the
     // absolute world position and back loses float precision and makes the model jitter.
     final EntityLaser ed = (EntityLaser) e;
+    // A beam glows. Left to the defaults it takes the light level at its origin corner, which can
+    // be 256 blocks away, underground or in an unloaded chunk, and then renders black.
+    GL11.glPushAttrib(GL11.GL_ENABLE_BIT);
+    GL11.glDisable(GL11.GL_LIGHTING);
+    OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240F, 240F);
     doRender(this.renderManager.renderEngine, i, j, k, ed.iSize, ed.jSize, ed.kSize, ed.texture);
+    GL11.glPopAttrib();
   }
 
   /**
