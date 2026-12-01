@@ -28,12 +28,13 @@ public class RenderQuarry extends TileEntitySpecialRenderer {
     GL11.glEnable(GL11.GL_LIGHTING);
     GL11.glEnable(GL11.GL_BLEND);
     GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-    GL11.glTranslated(x - te.xCoord, y - te.yCoord, z - te.zCoord);
+    // World position -> camera-relative offset.
+    final double ox = x - te.xCoord, oy = y - te.yCoord, oz = z - te.zCoord;
     final TileQuarry tq = (TileQuarry) te;
     if ((tq.G_getNow() == TileQuarry.NOTNEEDBREAK || tq.G_getNow() == TileQuarry.MAKEFRAME)
         && tq.yMax != Integer.MIN_VALUE) {
       GL11.glPushMatrix();
-      GL11.glTranslated(0.5, 0.5, 0.5);
+      GL11.glTranslated(ox + 0.5, oy + 0.5, oz + 0.5);
       RenderLaser.renderLaser(this.field_147501_a.field_147553_e, tq.xMin - 0.03125, tq.yMin,
           tq.zMin, tq.xMax + 0.03125, tq.yMin, tq.zMin, 0, TileLaser.LASER_TEXTURES[4]);
       RenderLaser.renderLaser(this.field_147501_a.field_147553_e, tq.xMin, tq.yMin - 0.03125,
@@ -61,7 +62,7 @@ public class RenderQuarry extends TileEntitySpecialRenderer {
       GL11.glPopMatrix();
     }
     if (tq.G_getNow() == TileQuarry.BREAKBLOCK || tq.G_getNow() == TileQuarry.MOVEHEAD)
-      RenderEntityLaser.doRender(this.field_147501_a.field_147553_e, tq.xMin + 0.75,
+      RenderEntityLaser.doRender(this.field_147501_a.field_147553_e, ox, oy, oz, tq.xMin + 0.75,
           tq.yMax + 0.25, tq.zMin + 0.75, tq.headPosX, tq.headPosY, tq.headPosZ, tq.xMax - tq.xMin
               - 0.5, tq.zMax - tq.zMin - 0.5);
     GL11.glPopAttrib();

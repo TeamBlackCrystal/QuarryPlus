@@ -34,24 +34,25 @@ public class RenderEntityLaser extends Render {
       final float f, final float f1) {
     if (e.isDead)
       return;
-    GL11.glPushMatrix();
-    GL11.glTranslated(i - e.posX, j - e.posY, k - e.posZ);
-    doRender(this.renderManager.renderEngine, (EntityLaser) e);
-    GL11.glPopMatrix();
+    // (i, j, k) is already the entity position relative to the camera. Translating to the
+    // absolute world position and back loses float precision and makes the model jitter.
+    final EntityLaser ed = (EntityLaser) e;
+    doRender(this.renderManager.renderEngine, i, j, k, ed.iSize, ed.jSize, ed.kSize, ed.texture);
   }
 
-  static void doRender(final TextureManager tm, final double posX, final double posY,
-      final double posZ, final double headX, final double headY, final double headZ,
-      final double armXSize, final double armZSize) {
-    doRender(tm, posX, posY, headZ + 0.25, armXSize, 0.5, 0.5, EntityLaser.DRILL);
-    doRender(tm, headX + 0.25, headY + 1, headZ + 0.25, 0.5, posY - headY - 1, 0.5,
-        EntityLaser.DRILL);
-    doRender(tm, headX + 0.25, posY, posZ, 0.5, 0.5, armZSize, EntityLaser.DRILL);
-    doRender(tm, headX + 0.4, headY, headZ + 0.4, 0.2, 1, 0.2, EntityLaser.DRILL_HEAD);
-  }
-
-  private static void doRender(final TextureManager tm, final EntityLaser ed) {
-    doRender(tm, ed.posX, ed.posY, ed.posZ, ed.iSize, ed.jSize, ed.kSize, ed.texture);
+  /**
+   * Draw the quarry arm. Positions are world coordinates; (ox, oy, oz) is the offset that turns
+   * them into camera-relative ones, added in double precision before anything reaches OpenGL.
+   */
+  static void doRender(final TextureManager tm, final double ox, final double oy, final double oz,
+      final double posX, final double posY, final double posZ, final double headX,
+      final double headY, final double headZ, final double armXSize, final double armZSize) {
+    doRender(tm, ox + posX, oy + posY, oz + headZ + 0.25, armXSize, 0.5, 0.5, EntityLaser.DRILL);
+    doRender(tm, ox + headX + 0.25, oy + headY + 1, oz + headZ + 0.25, 0.5, posY - headY - 1,
+        0.5, EntityLaser.DRILL);
+    doRender(tm, ox + headX + 0.25, oy + posY, oz + posZ, 0.5, 0.5, armZSize, EntityLaser.DRILL);
+    doRender(tm, ox + headX + 0.4, oy + headY, oz + headZ + 0.4, 0.2, 1, 0.2,
+        EntityLaser.DRILL_HEAD);
   }
 
   private static void doRender(final TextureManager tm, final double i, final double j,
@@ -75,11 +76,19 @@ public class RenderEntityLaser extends Render {
           t.startDrawingQuads();
           rb.setRenderBounds(0, 0, 0, remainX > 1.0 ? 1.0 : remainX, remainY > 1.0 ? 1.0 : remainY,
               remainZ > 1.0 ? 1.0 : remainZ);
+          // Lighting is enabled while this runs; without explicit normals every face is shaded
+          // with whatever normal the previously drawn object left behind.
+          t.setNormal(0, -1, 0);
           rb.renderFaceYNeg(Blocks.sand, 0, 0, 0, texture);
+          t.setNormal(0, 1, 0);
           rb.renderFaceYPos(Blocks.sand, 0, 0, 0, texture);
+          t.setNormal(0, 0, -1);
           rb.renderFaceZNeg(Blocks.sand, 0, 0, 0, texture);
+          t.setNormal(0, 0, 1);
           rb.renderFaceZPos(Blocks.sand, 0, 0, 0, texture);
+          t.setNormal(-1, 0, 0);
           rb.renderFaceXNeg(Blocks.sand, 0, 0, 0, texture);
+          t.setNormal(1, 0, 0);
           rb.renderFaceXPos(Blocks.sand, 0, 0, 0, texture);
           t.draw();
           GL11.glPopMatrix();

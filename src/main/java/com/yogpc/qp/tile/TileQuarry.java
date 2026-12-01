@@ -643,6 +643,21 @@ public class TileQuarry extends TileBasic {
       PowerManager.configureB(this, this.efficiency, this.unbreaking, pmp);
   }
 
+  /**
+   * The arm is drawn by this tile's renderer but can be far from the quarry block. The default
+   * limit (64 blocks from the tile) made it vanish when standing near the arm in a large area.
+   */
+  @Override
+  @SideOnly(Side.CLIENT)
+  public double getMaxRenderDistanceSquared() {
+    if (this.yMax == Integer.MIN_VALUE)
+      return super.getMaxRenderDistanceSquared();
+    final double dx = Math.max(Math.abs(this.xMin - this.xCoord), Math.abs(this.xMax - this.xCoord));
+    final double dz = Math.max(Math.abs(this.zMin - this.zCoord), Math.abs(this.zMax - this.zCoord));
+    final double r = 64 + Math.sqrt(dx * dx + dz * dz);
+    return r * r;
+  }
+
   @Override
   @SideOnly(Side.CLIENT)
   public AxisAlignedBB getRenderBoundingBox() {
