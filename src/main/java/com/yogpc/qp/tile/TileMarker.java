@@ -485,17 +485,32 @@ public class TileMarker extends APacketTile implements IAreaProvider {
 
   }
 
+  // Redstone state as seen by the server. The client must not evaluate it on its own: the update
+  // packet reaches it before the block change that toggled the signal, so it would always act on
+  // the previous state (preview appearing when the signal turns off, and vice versa).
+  private boolean powered;
+
   public void G_updateSignal() {
+    if (!this.worldObj.isRemote)
+      this.powered =
+          this.worldObj.isBlockIndirectlyGettingPowered(this.xCoord, this.yCoord, this.zCoord)
+              || this.worldObj.isBlockIndirectlyGettingPowered(this.xCoord, this.yCoord + 1,
+                  this.zCoord);
     if (this.laser != null) {
       this.laser.destructor();
       this.laser = null;
     }
-    if ((this.worldObj.isBlockIndirectlyGettingPowered(this.xCoord, this.yCoord, this.zCoord) || this.worldObj
-        .isBlockIndirectlyGettingPowered(this.xCoord, this.yCoord + 1, this.zCoord))
+    if (this.powered
         && (this.link == null || this.link.xn == this.link.xx || this.link.yn == this.link.yx || this.link.zn == this.link.zx))
       this.laser = new Laser(this.worldObj, this.xCoord, this.yCoord, this.zCoord, this.link);
     if (!this.worldObj.isRemote)
-      PacketHandler.sendPacketToAround(this, PacketHandler.StC_UPDATE_MARKER);
+      PacketHandler.sendPacketToAround(S_signalPacket(), this.worldObj.provider.dimensionId,
+          this.xCoord, this.yCoord, this.zCoord);
+  }
+
+  private YogpstopPacket S_signalPacket() {
+    return new YogpstopPacket(new byte[] {(byte) (this.powered ? 1 : 0)}, this,
+        PacketHandler.StC_UPDATE_MARKER);
   }
 
   public void S_tryConnection() {// onBlockActivated
@@ -549,6 +564,8 @@ public class TileMarker extends APacketTile implements IAreaProvider {
           } catch (final IOException e) {
             throw new RuntimeException(e);
           }
+        // A client that just loaded this marker also needs the current redstone state.
+        PacketHandler.sendPacketToPlayer(S_signalPacket(), ep);
     }
   }
 
@@ -572,8 +589,11 @@ public class TileMarker extends APacketTile implements IAreaProvider {
                 badi.readInt(), badi.readInt());
         this.link.init();
         this.link.makeLaser();
-        //$FALL-THROUGH$
+        G_updateSignal();
+        break;
       case PacketHandler.StC_UPDATE_MARKER:
+        if (data.length > 0)
+          this.powered = data[0] != 0;
         G_updateSignal();
         break;
     }
