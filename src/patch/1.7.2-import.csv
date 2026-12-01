@@ -1,3 +1,0 @@
-F,net.minecraft.nbt.NBTSizeTracker
-F,net.minecraft.client.gui.GuiYesNoCallback
-A,com/yogpc/qp/gui/GuiYesNo,net.minecraft.client.gui.GuiScreen

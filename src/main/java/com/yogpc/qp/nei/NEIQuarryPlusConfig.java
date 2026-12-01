@@ -12,7 +12,7 @@ public class NEIQuarryPlusConfig implements IConfigureNEI {
 
   @Override
   public String getVersion() {
-    return "{version}";
+    return com.yogpc.qp.Tags.VERSION;
   }
 
   @Override
